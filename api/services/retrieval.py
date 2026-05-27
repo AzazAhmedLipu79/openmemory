@@ -6,7 +6,7 @@ from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.config import settings
-from api.models.memory import Memory
+from api.models.memory import Memory, Subject
 from api.services.embedding import get_provider
 from api.services.graph import traverse_graph
 
@@ -30,8 +30,13 @@ def compute_score(
     semantic_similarity: float,
     weights: dict,
     active_scope: str,
+    subject_type: str | None = None,
 ) -> float:
-    """Compute composite retrieval score for a single memory."""
+    """Compute composite retrieval score for a single memory.
+
+    subject_type enriches accuracy: known user subjects get personalized boosts,
+    project subjects emphasize project-scoped memories, team subjects widen scope.
+    """
     raw = (
         semantic_similarity * weights["sem"] +
         memory.recency_score * weights["rec"] +
@@ -44,6 +49,15 @@ def compute_score(
         scope_bonus = 1.20
     elif active_scope in ("project", "team") and memory.scope in ("user", "project", "team"):
         scope_bonus = 1.10
+
+    # Subject-type enrichment: known subjects get tuned scope bonuses
+    if subject_type and subject_type != "unknown":
+        if subject_type == "user" and memory.scope == "user":
+            scope_bonus = max(scope_bonus, 1.15)  # personal memories matter more for users
+        elif subject_type == "project" and memory.scope == "project":
+            scope_bonus = max(scope_bonus, 1.15)  # project memories matter more for projects
+        elif subject_type == "team" and memory.scope in ("team", "project"):
+            scope_bonus = max(scope_bonus, 1.12)  # team scope gets wider relevance
 
     status_mult = STATUS_MULTIPLIERS.get(memory.status, 0.0)
 
@@ -91,6 +105,13 @@ async def retrieve(
         mode = "smart"
     weights = MODE_WEIGHTS[mode]
 
+    # Enrich retrieval with subject metadata (known subject types get scope boost)
+    subject_type = None
+    subject_result = await db.execute(select(Subject).where(Subject.id == subject_id))
+    subject = subject_result.scalar_one_or_none()
+    if subject and subject.type != "unknown":
+        subject_type = subject.type
+
     if scope_filter is None:
         scope_filter = ["user", "project", "team", "session"]
     if status_filter is None:
@@ -131,7 +152,7 @@ async def retrieve(
             query_embedding,
             list(mem.embedding) if mem.embedding is not None else [],
         )
-        score = compute_score(mem, sem_sim, weights, active_scope)
+        score = compute_score(mem, sem_sim, weights, active_scope, subject_type)
         if score >= min_score:
             scored.append((mem, score))
 

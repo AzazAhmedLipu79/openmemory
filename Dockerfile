@@ -3,7 +3,7 @@ FROM python:3.12-slim
 WORKDIR /app
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    build-essential libpq-dev \
+    build-essential libpq-dev curl procps \
     && rm -rf /var/lib/apt/lists/*
 
 # Install CPU-only PyTorch first — avoids 444MB CUDA download from sentence-transformers

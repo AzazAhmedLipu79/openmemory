@@ -38,6 +38,11 @@ services:
       - PYTHONPATH=/app
     env_file:
       - .env
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://localhost:8000/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
     depends_on:
       db:
         condition: service_healthy
@@ -53,11 +58,27 @@ services:
       - PYTHONPATH=/app
     env_file:
       - .env
+    healthcheck:
+      test: ["CMD-SHELL", "pgrep -f 'python -m worker.main' || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
     depends_on:
       db:
         condition: service_healthy
       redis:
         condition: service_healthy
+
+  adminer:
+    image: adminer:latest
+    ports:
+      - "8080:8080"
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      ADMINER_DEFAULT_SERVER: db
+      ADMINER_DESIGN: dracula
 
 volumes:
   pgdata:

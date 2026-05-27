@@ -4,6 +4,7 @@ import asyncio
 import math
 
 import redis.asyncio as redis
+import structlog
 from sqlalchemy import select, text, update
 
 from api.config import settings
@@ -11,6 +12,19 @@ from api.database import async_session_factory
 from api.models.memory import Memory
 from api.services.embedding import get_provider
 from api.services.cache import flush_access_counters
+
+structlog.configure(
+    processors=[
+        structlog.stdlib.add_log_level,
+        structlog.processors.TimeStamper(fmt="iso"),
+        structlog.dev.ConsoleRenderer() if settings.debug else structlog.processors.JSONRenderer(),
+    ],
+    wrapper_class=structlog.stdlib.BoundLogger,
+    context_class=dict,
+    logger_factory=structlog.PrintLoggerFactory(),
+    cache_logger_on_first_use=True,
+)
+logger = structlog.get_logger()
 
 
 async def embed_unembedded():
@@ -31,9 +45,9 @@ async def embed_unembedded():
                         for mem, emb in zip(memories, embeddings):
                             mem.embedding = emb
                         await db.commit()
-                        print(f"[worker] Embedded {len(memories)} memories")
+                        logger.info("embedded_memories", count=len(memories))
         except Exception as e:
-            print(f"[worker] Embedding error: {e}")
+            logger.error("embedding_error", error=str(e))
 
         await asyncio.sleep(10)
 
@@ -45,9 +59,9 @@ async def flush_access_counts(r: redis.Redis):
         try:
             result = await flush_access_counters(r, async_session_factory)
             if result["flushed"] > 0:
-                print(f"[worker] Flushed {result['flushed']} access counters ({result['total_increments']} total)")
+                logger.info("flushed_access_counters", flushed=result["flushed"], total_increments=result["total_increments"])
         except Exception as e:
-            print(f"[worker] Access flush error: {e}")
+            logger.error("access_flush_error", error=str(e))
 
 
 async def recompute_recency():
@@ -70,9 +84,9 @@ async def recompute_recency():
                         {"decay": decay},
                     )
                     await db.commit()
-            print("[worker] Recency scores recomputed")
+            logger.info("recency_recomputed")
         except Exception as e:
-            print(f"[worker] Recency error: {e}")
+            logger.error("recency_error", error=str(e))
 
 
 async def cleanup_sessions():
@@ -94,9 +108,9 @@ async def cleanup_sessions():
                     )
                     await db.commit()
                     if result.rowcount:
-                        print(f"[worker] Archived {result.rowcount} expired session memories")
+                        logger.info("archived_sessions", count=result.rowcount)
         except Exception as e:
-            print(f"[worker] Session cleanup error: {e}")
+            logger.error("session_cleanup_error", error=str(e))
 
 
 async def decay_confidence():
@@ -127,18 +141,20 @@ async def decay_confidence():
                         {"threshold": threshold},
                     )
                     await db.commit()
-            print(f"[worker] Confidence decay applied (rate={rate}, stale_threshold={threshold})")
+            logger.info("confidence_decay_applied", rate=rate, stale_threshold=threshold)
         except Exception as e:
-            print(f"[worker] Confidence decay error: {e}")
+            logger.error("confidence_decay_error", error=str(e))
 
 
 async def main():
-    print(f"[worker] OpenMemory worker starting")
-    print(f"[worker] embedder: {settings.embedding_provider}/{settings.embedding_model}")
-    print(f"[worker] access flush: every {settings.access_flush_interval_sec}s")
-    print(f"[worker] recency recompute: hourly")
-    print(f"[worker] session cleanup: every {settings.session_cleanup_hours}h")
-    print(f"[worker] confidence decay: every {settings.confidence_decay_days}d")
+    logger.info(
+        "worker_starting",
+        embedder=f"{settings.embedding_provider}/{settings.embedding_model}",
+        access_flush_interval_s=settings.access_flush_interval_sec,
+        recency_recompute="hourly",
+        session_cleanup_hours=settings.session_cleanup_hours,
+        confidence_decay_days=settings.confidence_decay_days,
+    )
 
     r = redis.from_url(settings.redis_url, decode_responses=True)
 
@@ -150,7 +166,7 @@ async def main():
         asyncio.create_task(decay_confidence()),
     ]
 
-    print("[worker] All 5 background jobs started")
+    logger.info("all_jobs_started", count=5)
     await asyncio.gather(*tasks)
 
 

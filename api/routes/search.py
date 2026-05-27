@@ -12,11 +12,11 @@ router = APIRouter()
 
 @router.get("/search")
 async def search_memories(
-    q: str = Query(..., description="Search query"),
-    subject_id: str = Query("default"),
-    scope: str | None = Query(None),
-    type: str | None = Query(None),
-    status: str | None = Query("active"),
+    q: str = Query(..., min_length=1, max_length=500, description="Search query"),
+    subject_id: str = Query("default", min_length=1, max_length=64),
+    scope: str | None = Query(None, max_length=32),
+    type: str | None = Query(None, max_length=32),
+    status: str | None = Query("active", max_length=16),
     offset: int = Query(0, ge=0),
     limit: int = Query(50, ge=1, le=200),
     db: AsyncSession = Depends(get_db),

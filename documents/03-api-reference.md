@@ -307,8 +307,8 @@ Retrieves the most relevant memories using multi-signal scoring + vector ANN + g
     }
   ],
   "assembled_context": "PostgreSQL 15. local-384-all-MiniLM-L6-v2.",
-  "graph_nodes_traversed": 0,
-  "conflicts_suppressed": 0
+  "graph_nodes_traversed": 2,
+  "conflicts_suppressed": 1
 }
 ```
 
@@ -406,7 +406,93 @@ curl -s "localhost:8000/memories/search?q=PostgreSQL&subject_id=default" | jq .
 
 ---
 
-## 10. Graph Traversal
+## 10. List Memories
+
+### `GET /memories`
+
+Paginated listing with filters and sorting. Returns all memories for a subject.
+
+**Query Parameters:**
+
+| Param | Default | Description |
+|-------|---------|-------------|
+| `subject_id` | ✅ required | Subject/owner ID |
+| `scope` | — | Filter: `user`, `project`, `session`, `team` |
+| `type` | — | Filter by memory type |
+| `status` | `"active"` | Filter: `active`, `stale`, `superseded`, `archived` |
+| `offset` | `0` | Pagination offset |
+| `limit` | `50` | Page size (max 200) |
+| `sort_by` | `"created_at"` | `created_at`, `updated_at`, `confidence`, `importance` |
+
+**Response (200):**
+```json
+{
+  "memories": [
+    {
+      "id": "abc123",
+      "subject_id": "default",
+      "scope": "user",
+      "type": "fact",
+      "status": "active",
+      "key": "database",
+      "value": "PostgreSQL 16",
+      "confidence": 0.95,
+      "importance": 0.85,
+      "source": "explicit",
+      "created_at": "2026-05-27T07:00:00+00:00",
+      "updated_at": "2026-05-27T07:00:00+00:00"
+    }
+  ],
+  "total": 42,
+  "offset": 0,
+  "limit": 50
+}
+```
+
+**Example:**
+```bash
+curl 'localhost:8000/memories?subject_id=default&status=active&sort_by=confidence&limit=10'
+```
+
+---
+
+## 11. Memory Relations
+
+### `POST /memories/relations`
+
+Link two memories together. These graph edges power the traversal engine — during retrieval, related memories are surfaced even when they don't match the query semantically.
+
+Relations are also auto-created when the contradiction engine supersedes a memory (`contradicts` type with weight 1.0).
+
+**Request Body:**
+```json
+{
+  "from_memory_id": "abc123",
+  "to_memory_id": "def456",
+  "relation_type": "depends_on",
+  "weight": 0.9
+}
+```
+
+| Field | Type | Default | Description |
+|-------|------|---------|-------------|
+| `from_memory_id` | string | required | Source memory ID |
+| `to_memory_id` | string | required | Target memory ID |
+| `relation_type` | string | `"related_to"` | `depends_on`, `related_to`, `contradicts`, `supersedes` |
+| `weight` | float | 1.0 | Edge weight 0.0-1.0. Multiplied into traversal score |
+
+**Response (201):** Echoes the created relation.
+
+**Example:**
+```bash
+curl -X POST localhost:8000/memories/relations \
+  -H 'Content-Type: application/json' \
+  -d '{"from_memory_id":"abc","to_memory_id":"def","relation_type":"depends_on","weight":0.9}'
+```
+
+---
+
+## 12. Graph Traversal
 
 ### `GET /memories/graph/{memory_id}`
 
@@ -439,7 +525,7 @@ curl -s "localhost:8000/memories/graph/38d1cef6be40?depth=2&direction=both" | jq
 
 ---
 
-## 11. Update Memory Status
+## 13. Update Memory Status
 
 ### `PATCH /memories/{memory_id}/status`
 
@@ -474,7 +560,7 @@ curl -s -X PATCH localhost:8000/memories/38d1cef6be40/status \
 
 ---
 
-## 12. Response Format Summary
+## 14. Response Format Summary
 
 All successful responses follow these patterns:
 
@@ -493,7 +579,7 @@ All successful responses follow these patterns:
 
 ---
 
-## 12. Complete Test Script
+## 15. Complete Test Script
 
 ```bash
 #!/bin/bash

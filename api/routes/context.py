@@ -1,7 +1,7 @@
 """POST /memories/context — Assembled context string for a prompt."""
 
 from fastapi import APIRouter, Depends
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.database import get_db
@@ -11,11 +11,11 @@ router = APIRouter()
 
 
 class ContextRequest(BaseModel):
-    prompt: str
-    subject_id: str = "default"
+    prompt: str = Field(min_length=1, max_length=5000)
+    subject_id: str = Field(default="default", min_length=1, max_length=64)
     project_id: str | None = None
-    mode: str = "smart"
-    top_k: int = 8
+    mode: str = Field(default="smart", max_length=16)
+    top_k: int = Field(default=8, ge=1, le=100)
 
 
 @router.post("/context")

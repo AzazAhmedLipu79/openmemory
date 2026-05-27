@@ -16,6 +16,7 @@ Claude / Cursor / Copilot
 │                           │
 │  openmemory_retrieve() ───┼──► POST /memories/retrieve
 │  openmemory_write() ──────┼──► POST /memories
+│  openmemory_link() ───────┼──► POST /memories/relations
 │  openmemory_health() ─────┼──► GET /health
 └───────────────────────────┘
         │
@@ -60,6 +61,18 @@ Output: {status, db, redis, uptime_seconds}
 Connection check. The AI can verify OpenMemory is reachable.
 ```
 
+### openmemory_link
+
+```
+Input:  from_id, to_id, relation ("depends_on"/"related_to"/"contradicts"/"supersedes"), weight (0.0-1.0)
+Output: {from_memory_id, to_memory_id, relation_type, weight}
+
+Build the knowledge graph. Link two memories with a typed, weighted edge.
+Use after writing related memories — e.g., deploy process depends on tech stack.
+These links power graph traversal during retrieval, surfacing connected
+knowledge that pure vector search would miss.
+```
+
 ## 4. VS Code Integration
 
 `.vscode/mcp.json`:
@@ -79,7 +92,7 @@ Connection check. The AI can verify OpenMemory is reachable.
 }
 ```
 
-VS Code auto-discovers this on startup. The AI receives 3 new tools automatically.
+VS Code auto-discovers this on startup. The AI receives 4 new tools automatically.
 
 ## 5. Rate Limiting
 
@@ -108,7 +121,7 @@ Cache is invalidated after status change.
 
 | File | Lines | Purpose |
 |------|-------|---------|
-| `mcp_server/server.py` | 75 | 3 MCP tools wrapping REST API |
+| `mcp_server/server.py` | 110 | 4 MCP tools wrapping REST API |
 | `.vscode/mcp.json` | 12 | VS Code auto-start config |
 | `api/middleware/rate_limit.py` | 45 | Redis sliding window rate limiter |
 | `api/routes/memories.py` | +40 | Status endpoint + cache invalidation |

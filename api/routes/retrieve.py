@@ -1,7 +1,7 @@
 """POST /memories/retrieve — Smart retrieval for AI context injection."""
 
 from fastapi import APIRouter, Depends, Request
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.database import get_db
@@ -11,17 +11,17 @@ router = APIRouter()
 
 
 class RetrievalRequest(BaseModel):
-    prompt: str
-    subject_id: str = "default"
-    active_scope: str = "user"
-    mode: str = "smart"
-    top_k: int = 12
-    min_score: float = 0.35
+    prompt: str = Field(min_length=1, max_length=5000, description="The query to search memories for")
+    subject_id: str = Field(default="default", min_length=1, max_length=64)
+    active_scope: str = Field(default="user", max_length=32)
+    mode: str = Field(default="smart", max_length=16)
+    top_k: int = Field(default=12, ge=1, le=100)
+    min_score: float = Field(default=0.35, ge=0.0, le=1.0)
     scope_filter: list[str] | None = None
     type_filter: list[str] | None = None
     status_filter: list[str] | None = None
     include_relations: bool = True
-    traverse_depth: int = 2
+    traverse_depth: int = Field(default=2, ge=0, le=5)
 
 
 @router.post("/retrieve")

@@ -105,7 +105,8 @@ async def flush_access_counters(
     while True:
         cursor, keys = await r.scan(cursor, match=pattern, count=100)
         for key in keys:
-            memory_id = key.decode().split(":")[-1]
+            # key is already a string when decode_responses=True
+            memory_id = (key if isinstance(key, str) else key.decode()).split(":")[-1]
             count = int(await r.get(key) or 0)
             if count > 0:
                 updates[memory_id] = count

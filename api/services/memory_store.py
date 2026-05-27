@@ -1,9 +1,17 @@
 """Memory write logic — store, event log, contradiction check."""
 
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from api.models.memory import Memory, MemoryEvent
+from api.models.memory import Memory, MemoryEvent, MemoryRelation, Subject
 from api.services.contradiction import detect_contradiction, resolve_contradiction
+
+
+async def _ensure_subject(db: AsyncSession, subject_id: str) -> None:
+    """Auto-create a Subject row if one doesn't exist for this subject_id."""
+    existing = await db.execute(select(Subject).where(Subject.id == subject_id))
+    if existing.scalar_one_or_none() is None:
+        db.add(Subject(id=subject_id, type="unknown", name=subject_id))
 
 
 async def write_memory(
@@ -21,9 +29,14 @@ async def write_memory(
     embedding: list[float] | None = None,
 ) -> Memory:
     """Write a single memory with contradiction check and event logging."""
+    await _ensure_subject(db, subject_id)
+
     existing = await detect_contradiction(db, subject_id, key, value, confidence, source)
+    superseded_id = None
     if existing:
-        await resolve_contradiction(db, existing, confidence, source, actor)
+        action = await resolve_contradiction(db, existing, confidence, source, actor)
+        if action == "supersede":
+            superseded_id = existing.id
 
     memory = Memory(
         subject_id=subject_id,
@@ -38,6 +51,15 @@ async def write_memory(
     )
     db.add(memory)
     await db.flush()
+
+    # Auto-create relation if this memory superseded an older one
+    if superseded_id:
+        db.add(MemoryRelation(
+            from_memory_id=memory.id,
+            to_memory_id=superseded_id,
+            relation_type="contradicts",
+            weight=1.0,
+        ))
 
     event = MemoryEvent(
         memory_id=memory.id,

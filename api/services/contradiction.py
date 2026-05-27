@@ -22,7 +22,7 @@ async def detect_contradiction(
             Memory.subject_id == subject_id,
             Memory.key == key,
             Memory.status.in_(["active", "stale"]),
-        )
+        ).order_by(Memory.created_at.desc()).limit(1)
     )
     existing = result.scalar_one_or_none()
 

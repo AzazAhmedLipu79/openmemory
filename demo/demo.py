@@ -16,13 +16,14 @@ def lm_available():
     try: return httpx.get(f"{LM}/models", timeout=3).status_code == 200
     except: return False
 
-def lm_generate(prompt, max_tokens=80):
+def lm_generate(prompt, max_tokens=80, fallback=""):
     try:
         r = httpx.post(f"{LM}/chat/completions", json={
             "messages": [{"role": "user", "content": prompt}],
             "max_tokens": max_tokens, "temperature": 0.7}, timeout=15)
-        return r.json()["choices"][0]["message"]["content"].strip()
-    except: return None
+        result = r.json()["choices"][0]["message"]["content"].strip()
+        return result if result else fallback
+    except: return fallback
 
 def write(subj, typ, key, val, conf=0.9, src="explicit"):
     r = httpx.post(f"{API}/memories",
@@ -54,6 +55,9 @@ def main():
     ids = []
     tech = lm_generate("Name 3 technologies for a modern backend. One sentence.") if USE_LM else None
     deploy = lm_generate("Describe a deployment workflow. One sentence.") if USE_LM else None
+    # Confidence set to 0.9-0.98 because source is explicit, types are facts/preferences.
+    # Importance uses Pydantic default of 0.5 (fine for demo purposes).
+    # See documents/12-confidence-importance-standards.md for full standards.
     facts = [
         ("preference","language",     tech or "Go for backend — fast compile, great concurrency model"),
         ("fact",      "database",     "PostgreSQL 16 + pgvector for semantic search"),

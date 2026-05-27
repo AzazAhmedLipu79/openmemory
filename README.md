@@ -57,6 +57,27 @@ curl -X POST localhost:8000/memories/retrieve \
 - **Confidence scoring:** 0.0–1.0, evolves with contradictions
 - **Immutable event log:** every action traced, cursor-paginated
 
+### Confidence and Importance Standards
+
+Agents use consistent scoring so memory quality stays uniform across all AIs:
+
+| Memory Type | Confidence | Importance | Reason |
+|------------|-----------|-----------|--------|
+| `preference` | 0.85-0.90 | 0.80-0.90 | User stated, affects every decision |
+| `fact` | 0.85-1.00 | 0.70-0.85 | Verifiable project knowledge |
+| `procedural` | 0.85-0.95 | 0.80-0.90 | Tested workflow, critical |
+| `task` | 0.70-0.90 | 0.50-0.70 | Commitment, matters until done |
+| `belief` | 0.50-0.80 | 0.40-0.60 | Educated guess, might change |
+| `episodic` | 0.60-0.80 | 0.20-0.40 | Past event, context that fades |
+
+| Source | Confidence Effect |
+|--------|------------------|
+| `explicit` (directly stated) | +0.15 to +0.20 boost |
+| `observed` (noticed pattern) | Baseline |
+| `inferred` (deduced) | -0.15 to -0.20 penalty |
+
+Full details: [`documents/12-confidence-importance-standards.md`](documents/12-confidence-importance-standards.md)
+
 ### Retrieval Engine
 - **4-signal composite scoring:** semantic similarity + recency + importance + frequency
 - **4 retrieval modes:** smart, focused, deep, working
@@ -85,7 +106,7 @@ curl -X POST localhost:8000/memories/retrieve \
 - **Connection pool:** 5–20 connections, 5s statement timeout
 
 ### AI Integration
-- **MCP adapter:** 3 tools (retrieve, write, health). Claude and Cursor auto-discover them via VS Code
+- **MCP adapter:** 4 tools (retrieve, write, link, health). Claude and Cursor auto-discover them via VS Code
 - **REST API:** 10 endpoints, any HTTP client
 - **Demo:** `demo/demo.py` shows two agents sharing the same memory system
 
@@ -314,19 +335,21 @@ retrieval burst), the system stays responsive under load.
 
 ---
 
-## API (10 Endpoints)
+## API (12 Endpoints)
 
 | Method | Endpoint | Description |
 |--------|----------|-------------|
 | `GET` | `/health` | System health check |
 | `POST` | `/memories` | Write a single memory |
 | `POST` | `/memories/batch` | Write up to 50 memories atomically |
+| `GET` | `/memories` | List memories with pagination + filters (**new**) |
 | `GET` | `/memories/{id}` | Read a specific memory |
 | `PATCH` | `/memories/{id}/status` | Mark stale, superseded, or archived |
 | `POST` | `/memories/retrieve` | Smart retrieval (embed → ANN → score → graph → context) |
 | `POST` | `/memories/context` | Assembled context string only |
 | `GET` | `/memories/search` | Keyword search (ILIKE) |
 | `GET` | `/memories/graph/{id}` | Graph traversal from a memory |
+| `POST` | `/memories/relations` | Link two memories (graph edge) (**new**)
 | `GET` | `/events` | Immutable event log (cursor-paginated) |
 
 Full API reference: [`documents/03-api-reference.md`](documents/03-api-reference.md)
@@ -448,6 +471,7 @@ demonstrated. Optionally uses LM Studio (`localhost:1234`) for AI-generated cont
 | 9 | Phase 2: Retrieval | Pipeline, graph, code reference |
 | 10 | Phase 3: Jobs and Caching | Workers, Redis, quantitative impact |
 | 11 | Phase 4: MCP Adapter | Claude and Cursor integration, tools |
+| 12 | Confidence & Importance Standards | Agent scoring guidelines, contradiction impact |
 
 ---
 
